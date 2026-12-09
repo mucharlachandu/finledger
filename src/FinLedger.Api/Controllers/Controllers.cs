@@ -2,12 +2,14 @@ using FinLedger.Application;
 using FinLedger.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FinLedger.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
 [AllowAnonymous]
+[EnableRateLimiting(RateLimitPolicies.SignIn)]
 public sealed class AuthController(TokenService tokens) : ControllerBase
 {
     /// <summary>Exchanges demo credentials for a JWT access token.</summary>

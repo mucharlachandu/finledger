@@ -70,7 +70,7 @@ The UI shows a live quote from the server while you type, so the front end never
 
 **Errors are consistent.** Validation, not-found and conflict errors become RFC 9457 `application/problem+json` responses. Validation returns every field error in one response. Stack traces are never exposed.
 
-**Access is role-based.** `viewer` can read, `operator` can create invoices and record payments, `admin` can also manage the event outbox. This is enforced by authorization policies on the API and mirrored by route guards and conditional UI in Angular.
+**Access is role-based.** `viewer` can read, `operator` can create invoices and record payments, `admin` can also manage the event outbox. This is enforced by authorization policies on the API and mirrored by route guards and conditional UI in Angular. Sign-in is rate-limited per client IP (5 attempts a minute by default, `RateLimiting:SignInPermitLimit`); extra attempts get `429` with a `Retry-After` header.
 
 ## Run it
 
