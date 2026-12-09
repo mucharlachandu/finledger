@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FinLedger.Api/FinLedger.Api.csproj" />
+    <Project Path="src/FinLedger.Application/FinLedger.Application.csproj" />
+    <Project Path="src/FinLedger.Domain/FinLedger.Domain.csproj" />
+    <Project Path="src/FinLedger.Infrastructure/FinLedger.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FinLedger.IntegrationTests/FinLedger.IntegrationTests.csproj" />
+    <Project Path="tests/FinLedger.UnitTests/FinLedger.UnitTests.csproj" />
+  </Folder>
+</Solution>
