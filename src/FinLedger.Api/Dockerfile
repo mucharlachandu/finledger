@@ -10,7 +10,7 @@ RUN dotnet restore src/FinLedger.Api/FinLedger.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/FinLedger.Api/FinLedger.Api.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 RUN mkdir /data && chown app:app /data
 COPY --from=build /app .
