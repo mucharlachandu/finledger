@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using FinLedger.Application;
 using FinLedger.Domain;
 using Microsoft.AspNetCore.Authorization;
@@ -101,6 +103,36 @@ public sealed class FinanceController(InvoiceService invoices, ReconciliationSer
     [HttpPost("reconciliations")]
     public Task<ReconciliationReport> Reconcile(ReconcileRequest request, CancellationToken ct) =>
         reconciliation.ReconcileAsync(request, ct);
+
+    /// <summary>Downloads ledger payments for a period as CSV (reference,amount,date), the same format the reconciliation screen accepts.</summary>
+    [HttpGet("reconciliations/ledger.csv")]
+    [Produces("text/csv")]
+    public async Task<FileContentResult> ExportLedger([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
+    {
+        var lines = await reconciliation.ExportLedgerAsync(from, to, ct);
+        var csv = new StringBuilder("reference,amount,date\n");
+        foreach (var line in lines)
+        {
+            csv.Append(CsvField(line.Reference)).Append(',')
+               .Append(line.Amount.ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
+               .Append(line.ValueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('\n');
+        }
+
+        return File(Encoding.UTF8.GetBytes(csv.ToString()), "text/csv",
+            $"ledger-{from.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}-{to.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.csv");
+    }
+
+    /// <summary>
+    /// Quotes a field that contains a delimiter or quote, and prefixes values that a spreadsheet would
+    /// run as a formula (OWASP CSV injection guidance).
+    /// </summary>
+    private static string CsvField(string value)
+    {
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@') value = "'" + value;
+        return value.AsSpan().IndexOfAny(",\"\n") >= 0
+            ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
+            : value;
+    }
 }
 
 [ApiController]
