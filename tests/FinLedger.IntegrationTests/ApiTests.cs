@@ -191,6 +191,55 @@ public class ApiTests(FinLedgerFactory factory) : IClassFixture<FinLedgerFactory
     }
 
     [Fact]
+    public async Task Ledger_csv_export_contains_recorded_payments()
+    {
+        var client = await ClientAsAsync("operator");
+        var invoice = await CreateInvoiceAsync(client);
+        var paid = await (await PayAsync(client, invoice.Id, 123.45m, Guid.NewGuid().ToString()))
+            .Content.ReadFromJsonAsync<RecordPaymentResult>(Json);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+
+        var response = await client.GetAsync($"/api/reconciliations/ledger.csv?from={today}&to={today}");
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        var rows = (await response.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("reference,amount,date", rows[0]);
+        Assert.Contains($"{paid!.Payment.Reference},123.45,{today}", rows);
+    }
+
+    [Fact]
+    public async Task Exported_ledger_reconciles_with_no_breaks()
+    {
+        var client = await ClientAsAsync("operator");
+        var invoice = await CreateInvoiceAsync(client);
+        await PayAsync(client, invoice.Id, 50, Guid.NewGuid().ToString());
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var csv = await client.GetStringAsync($"/api/reconciliations/ledger.csv?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1)
+            .Select(r => r.Split(','))
+            .Select(c => new StatementLine(c[0], decimal.Parse(c[1], System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(c[2], System.Globalization.CultureInfo.InvariantCulture)))
+            .ToList();
+
+        var report = await (await client.PostAsJsonAsync("/api/reconciliations", new ReconcileRequest(today, today, lines), Json))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(Json);
+
+        Assert.NotEmpty(lines);
+        Assert.Equal(lines.Count, report.GetProperty("matched").GetInt32());
+        Assert.Equal(0, report.GetProperty("breaks").GetInt32());
+    }
+
+    [Fact]
+    public async Task Ledger_export_rejects_an_inverted_period()
+    {
+        var client = await ClientAsAsync("viewer");
+        var response = await client.GetAsync("/api/reconciliations/ledger.csv?from=2026-02-01&to=2026-01-01");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Health_endpoint_is_public()
     {
         var response = await factory.CreateClient().GetAsync("/health");

@@ -67,6 +67,11 @@ export class ApiService {
     return this.http.post<ReconciliationReport>('/api/reconciliations', { from, to, statementLines });
   }
 
+  /** The ledger's payments for a period as CSV text, in the format the reconciliation screen accepts. */
+  ledgerCsv(from: string, to: string): Observable<string> {
+    return this.http.get('/api/reconciliations/ledger.csv', { params: { from, to }, responseType: 'text' });
+  }
+
   outbox(status?: OutboxStatus | ''): Observable<OutboxMessage[]> {
     return this.http.get<OutboxMessage[]>('/api/admin/outbox', { params: status ? { status } : {} });
   }
@@ -80,7 +85,9 @@ export class ApiService {
 export function describeError(error: unknown): string {
   if (!(error instanceof HttpErrorResponse)) return 'Something went wrong.';
   if (error.status === 0) return 'Cannot reach the server. Check that the API is running.';
-  const problem = error.error as { title?: string; detail?: string; errors?: Record<string, string[]> } | null;
+  // Text requests (such as CSV downloads) receive the problem details as an unparsed string.
+  const body: unknown = typeof error.error === 'string' ? safeParse(error.error) : error.error;
+  const problem = body as { title?: string; detail?: string; errors?: Record<string, string[]> } | null;
   if (problem?.errors) return Object.values(problem.errors).flat().join(' ');
   return problem?.detail ?? problem?.title ?? `Request failed (${error.status}).`;
 }
@@ -89,4 +96,12 @@ export function todayIso(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function safeParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }

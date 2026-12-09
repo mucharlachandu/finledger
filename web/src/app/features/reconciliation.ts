@@ -28,6 +28,9 @@ BANK-9999,250.00,${todayIso()}`;
         <label class="inline">
           <input type="file" accept=".csv,text/csv" (change)="loadFile($event)" /> or upload a CSV
         </label>
+        <button type="button" class="secondary" (click)="loadLedger()" [disabled]="loadingLedger()">
+          {{ loadingLedger() ? 'Loading…' : 'Load ledger payments for this period' }}
+        </button>
       </div>
       <label>
         Statement
@@ -83,6 +86,7 @@ export class ReconciliationPage {
   protected readonly parsed = computed(() => parseStatement(this.csv()));
   protected readonly report = signal<ReconciliationReport | null>(null);
   protected readonly running = signal(false);
+  protected readonly loadingLedger = signal(false);
   protected readonly error = signal<string | null>(null);
 
   protected readonly outcomeLabel: Record<ReconciliationOutcome, string> = {
@@ -101,6 +105,27 @@ export class ReconciliationPage {
   loadFile(event: Event): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (file) void file.text().then((text) => this.form.controls.csv.setValue(text));
+  }
+
+  /**
+   * Fills the statement with the ledger's own payments for the period. Reconciling it unchanged gives zero
+   * breaks; editing an amount or deleting a row shows how each kind of break is reported.
+   */
+  loadLedger(): void {
+    const { from, to } = this.form.getRawValue();
+    this.loadingLedger.set(true);
+    this.error.set(null);
+    this.api.ledgerCsv(from, to).subscribe({
+      next: (csv) => {
+        this.form.controls.csv.setValue(csv.trimEnd());
+        this.report.set(null);
+        this.loadingLedger.set(false);
+      },
+      error: (e) => {
+        this.error.set(describeError(e));
+        this.loadingLedger.set(false);
+      },
+    });
   }
 
   run(): void {

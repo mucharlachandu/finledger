@@ -209,18 +209,37 @@ public sealed class ReconciliationService(IAppDbContext db)
     public async Task<ReconciliationReport> ReconcileAsync(ReconcileRequest request, CancellationToken ct)
     {
         var lines = request.StatementLines ?? [];
-        var v = new Validator()
-            .Rule(request.From <= request.To, "from", "'From' must be on or before 'To'.")
-            .Rule(request.To.DayNumber - request.From.DayNumber <= 366, "to", "The period cannot be longer than one year.")
+        var v = PeriodRules(request.From, request.To)
             .Rule(lines.Count <= 10_000, "statementLines", "A statement can have at most 10,000 lines.");
         for (var i = 0; i < lines.Count; i++)
             v.Rule(!string.IsNullOrWhiteSpace(lines[i].Reference), $"statementLines[{i}].reference", "Reference is required.");
         v.ThrowIfInvalid();
 
-        var from = new DateTimeOffset(request.From.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var to = new DateTimeOffset(request.To.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var ledger = await db.Payments.AsNoTracking().Where(p => p.ReceivedAt >= from && p.ReceivedAt < to).ToListAsync(ct);
-        return Reconciler.Reconcile(ledger, lines);
+        return Reconciler.Reconcile(await LedgerPaymentsAsync(request.From, request.To, ct), lines);
+    }
+
+    /// <summary>
+    /// Ledger payments in the period, shaped like bank statement lines. Lets operators hand the bank the
+    /// ledger's view of a period, and gives the demo a statement that reconciles cleanly.
+    /// </summary>
+    public async Task<IReadOnlyList<StatementLine>> ExportLedgerAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        PeriodRules(from, to).ThrowIfInvalid();
+        return (await LedgerPaymentsAsync(from, to, ct))
+            .OrderBy(p => p.ReceivedAt)
+            .Select(p => new StatementLine(p.Reference, p.Amount, DateOnly.FromDateTime(p.ReceivedAt.UtcDateTime)))
+            .ToList();
+    }
+
+    private static Validator PeriodRules(DateOnly from, DateOnly to) => new Validator()
+        .Rule(from <= to, "from", "'From' must be on or before 'To'.")
+        .Rule(to.DayNumber - from.DayNumber <= 366, "to", "The period cannot be longer than one year.");
+
+    private Task<List<Payment>> LedgerPaymentsAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        return db.Payments.AsNoTracking().Where(p => p.ReceivedAt >= start && p.ReceivedAt < end).ToListAsync(ct);
     }
 }
 

@@ -9,7 +9,7 @@ It is built with **.NET 10 (ASP.NET Core Web API, EF Core)** and **Angular 20 (T
 | **Back end** | C#, ASP.NET Core Web API, EF Core, Clean Architecture, JWT + role-based authorization, ProblemDetails, OpenAPI |
 | **Front end** | Angular 20 standalone components, signals, RxJS, reactive forms, functional interceptors and guards, lazy loading |
 | **Reliability** | Idempotency keys, optimistic concurrency, transactional outbox, exponential backoff, dead-letter queue and replay |
-| **Quality** | 43 xUnit tests (unit + HTTP integration), 10 Jasmine tests, analyzers with warnings as errors, GitHub Actions CI |
+| **Quality** | xUnit unit and HTTP integration tests, Jasmine component and service tests, analyzers with warnings as errors, GitHub Actions CI |
 | **Delivery** | Multi-stage Dockerfiles, Docker Compose, nginx reverse proxy |
 
 ## Architecture
@@ -66,7 +66,7 @@ web/                          Angular front end.
 
 The UI shows a live quote from the server while you type, so the front end never duplicates the rules.
 
-**Reconciliation classifies every line.** Ledger payments in a date range are matched to bank statement lines by reference, and each line lands in exactly one bucket: *matched*, *amount mismatch*, *not in ledger* or *not on statement*. Totals always tie out. CSV parsing on the client reports every bad row at once.
+**Reconciliation classifies every line.** Ledger payments in a date range are matched to bank statement lines by reference, and each line lands in exactly one bucket: *matched*, *amount mismatch*, *not in ledger* or *not on statement*. Totals always tie out. CSV parsing on the client reports every bad row at once. `GET /api/reconciliations/ledger.csv` exports the ledger's payments for a period in the same format (with CSV-injection protection), and the screen can load it directly: reconciling it unchanged gives zero breaks, and editing a row shows each kind of break.
 
 **Errors are consistent.** Validation, not-found and conflict errors become RFC 9457 `application/problem+json` responses. Validation returns every field error in one response. Stack traces are never exposed.
 
@@ -126,8 +126,8 @@ done   # prints 201 then 200
 ## Tests
 
 ```bash
-dotnet test                                                    # 43 tests
-cd web && npx ng test --watch=false --browsers=ChromeHeadless  # 10 tests
+dotnet test
+cd web && npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
 Highlights:
