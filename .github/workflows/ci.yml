@@ -26,7 +26,7 @@ jobs:
       - run: dotnet restore FinLedger.slnx
       - run: dotnet build FinLedger.slnx --no-restore -c Release
       - run: dotnet test FinLedger.slnx --no-build -c Release --collect:"XPlat Code Coverage" --logger trx --results-directory TestResults
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dotnet-test-results
