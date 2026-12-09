@@ -1,5 +1,7 @@
 # FinLedger: billing, payments and reconciliation
 
+[![CI](https://github.com/mucharlachandu/finledger/actions/workflows/ci.yml/badge.svg)](https://github.com/mucharlachandu/finledger/actions/workflows/ci.yml)
+
 A full-stack sample application for accounts-receivable workflows: create invoices with tiered processing fees, record payments safely, deliver events reliably, and reconcile the ledger against a bank statement.
 
 It is built with **.NET 10 (ASP.NET Core Web API, EF Core)** and **Angular 20 (TypeScript, RxJS, signals)**, and focuses on the problems real financial systems have to get right: duplicate requests, concurrent updates, exact money arithmetic, and events that must never be lost.
