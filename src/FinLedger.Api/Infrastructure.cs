@@ -18,6 +18,11 @@ public static class Roles
     public const string Admin = "admin";
 }
 
+public static class RateLimitPolicies
+{
+    public const string SignIn = "sign-in";
+}
+
 public static class Policies
 {
     public const string CanWrite = "CanWrite";

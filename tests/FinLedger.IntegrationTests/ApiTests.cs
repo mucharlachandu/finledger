@@ -12,8 +12,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace FinLedger.IntegrationTests;
 
-public sealed class FinLedgerFactory : WebApplicationFactory<Program>
+public class FinLedgerFactory : WebApplicationFactory<Program>
 {
+    /// <summary>The suite signs in many times; individual tests lower this to exercise the limiter.</summary>
+    protected virtual int SignInPermitLimit => 1_000;
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"finledger-test-{Guid.NewGuid():N}.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -22,6 +25,7 @@ public sealed class FinLedgerFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:FinLedger", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("SeedDemoData", "false");
         builder.UseSetting("Outbox:Enabled", "false");
+        builder.UseSetting("RateLimiting:SignInPermitLimit", SignInPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     protected override void Dispose(bool disposing)
@@ -195,5 +199,38 @@ public class ApiTests(FinLedgerFactory factory) : IClassFixture<FinLedgerFactory
     {
         var response = await factory.CreateClient().GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+}
+
+public sealed class StrictSignInFactory : FinLedgerFactory
+{
+    protected override int SignInPermitLimit => 2;
+}
+
+public class SignInRateLimitTests(StrictSignInFactory factory) : IClassFixture<StrictSignInFactory>
+{
+    [Fact]
+    public async Task Repeated_sign_in_attempts_are_throttled_with_retry_after()
+    {
+        var client = factory.CreateClient();
+        var wrong = new TokenRequest("admin", "guess");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/token", wrong)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/token", wrong)).StatusCode);
+
+        // Even the right password is refused once the window's attempts are used up.
+        var throttled = await client.PostAsJsonAsync("/api/auth/token", new TokenRequest("admin", "admin-demo"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+        Assert.NotNull(throttled.Headers.RetryAfter?.Delta);
+        Assert.Equal("application/problem+json", throttled.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Other_endpoints_are_not_limited_by_the_sign_in_policy()
+    {
+        var client = factory.CreateClient();
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
     }
 }
